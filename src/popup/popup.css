@@ -24,6 +24,12 @@ p { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
 label { display: block; margin: 16px 0 0; font-size: 13px; }
 input { width: 100%; margin-top: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; }
 input:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+input[aria-invalid="true"] { border-color: var(--danger); }
+input[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
+.field { margin-top: 16px; }
+.field label { margin: 0; }
+.field small { margin-top: 6px; }
+.field .field-error { color: var(--danger); }
 button { width: 100%; margin-top: 16px; border: 1px solid transparent; border-radius: 999px; padding: 11px 16px; background: var(--button); color: var(--button-text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 button:hover { opacity: .85; }
 button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
