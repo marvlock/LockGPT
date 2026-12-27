@@ -3,7 +3,7 @@ import type { ManifestV3Export } from '@crxjs/vite-plugin';
 export default {
   manifest_version: 3,
   name: 'LockGPT',
-  version: '0.3.0',
+  version: '0.4.0',
   description: 'Hide your existing AI conversations while someone borrows your browser.',
   permissions: ['storage', 'webNavigation'],
   host_permissions: ['https://chatgpt.com/*', 'https://claude.ai/*'],
