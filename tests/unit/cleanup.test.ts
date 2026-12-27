@@ -111,4 +111,19 @@ describe('cleanup controller', () => {
     expect(respond.mock.calls[0][0].ok).toBe(false);
     expect(state.phase).toBe('LOCKED');
   });
+  it.each(['UNCONFIGURED', 'UNLOCKED', 'LOCKED'] as const)('only accepts a new PIN during first-time setup (%s)', async phase => {
+    vi.resetModules();
+    chrome.tabs.query = vi.fn().mockResolvedValue([]);
+    state = { phase, revision: 1 };
+    await import('../../src/background/service-worker');
+    const listener = vi.mocked(chrome.runtime.onMessage.addListener).mock.calls[0][0];
+    const respond = vi.fn();
+    listener({ type: 'SET_PIN', pin: '123456' }, {} as chrome.runtime.MessageSender, respond);
+    await vi.waitFor(() => expect(respond).toHaveBeenCalled());
+    const firstSetup = phase === 'UNCONFIGURED';
+    expect(respond.mock.calls[0][0].ok).toBe(firstSetup);
+    expect(state.phase).toBe(firstSetup ? 'UNLOCKED' : phase);
+    const savedPin = vi.mocked(chrome.storage.local.set).mock.calls.some(([value]) => 'pinRecord' in value);
+    expect(savedPin).toBe(firstSetup);
+  });
 });
