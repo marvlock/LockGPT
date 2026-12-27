@@ -8,6 +8,5 @@ export type Request =
   | { type: 'GET_GUEST_CHATS' }
   | { type: 'KEEP_GUEST_CHATS'; ids: string[] }
   | { type: 'DELETE_GUEST_CHATS'; ids: string[] }
-  | { type: 'TRACK_GUEST_CHAT'; id: string; title?: string; provider?: 'chatgpt' | 'claude'; revision: number; documentId?: string }
-  | { type: 'CONTENT_READY'; revision: number };
+  | { type: 'TRACK_GUEST_CHAT'; id: string; title?: string; provider?: 'chatgpt' | 'claude'; revision: number; documentId?: string };
 export type Response = { ok: true; state?: LockState; chats?: GuestConversation[]; provider?: Provider } | { ok: false; error: string; state?: LockState };

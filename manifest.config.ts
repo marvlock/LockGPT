@@ -5,7 +5,7 @@ export default {
   name: 'LockGPT',
   version: '0.3.0',
   description: 'Hide your existing AI conversations while someone borrows your browser.',
-  permissions: ['storage', 'scripting', 'webNavigation'],
+  permissions: ['storage', 'webNavigation'],
   host_permissions: ['https://chatgpt.com/*', 'https://claude.ai/*'],
   background: { service_worker: 'src/background/service-worker.ts', type: 'module' },
   browser_specific_settings: { gecko: { id: 'lockgpt@marvlock.com', strict_min_version: '140.0', data_collection_permissions: { required: ['none'] } } },
