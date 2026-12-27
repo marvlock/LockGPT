@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-firefox/
 lockgpt-firefox.xpi
+lockgpt-chrome-*.zip
 coverage/
 
 # Local tooling and operating-system files
