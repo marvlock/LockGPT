@@ -54,6 +54,8 @@ Regular Firefox only installs signed add-ons permanently. Use the temporary inst
 4. Let the guest use the clean chat, create more chats, or switch between the chats made in that session.
 5. Open LockGPT again, enter the PIN, and keep or delete the guest chats.
 
+To change your PIN, open LockGPT while it is unlocked and choose **Change PIN**. You need the current PIN.
+
 ## Privacy boundary
 
 LockGPT is for everyday privacy, not account isolation. The guest still uses the signed-in ChatGPT or Claude account, along with any account-level capabilities already available there. It does not encrypt provider data or create a second account.

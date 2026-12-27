@@ -3,6 +3,7 @@ export type Request =
   | { type: 'GET_STATE' }
   | { type: 'GET_ACTIVE_PROVIDER' }
   | { type: 'SET_PIN'; pin: string }
+  | { type: 'CHANGE_PIN'; currentPin: string; pin: string }
   | { type: 'LOCK' }
   | { type: 'UNLOCK'; pin: string }
   | { type: 'GET_GUEST_CHATS' }
