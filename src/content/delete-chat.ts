@@ -33,6 +33,33 @@ export async function deleteClaudeConversation(id: string): Promise<DeleteResult
     return { ok: false, error: 'Claude could not reach its conversation service.' };
   }
 }
+/**
+ * ChatGPT's own delete action hides a conversation through this same-origin
+ * endpoint. The access token stays in memory and is only sent back to ChatGPT.
+ * Returns undefined when nothing was deleted and the menu can safely be tried.
+ */
+export async function deleteChatGptConversation(id: string): Promise<DeleteResult | undefined> {
+  let token: unknown;
+  try {
+    const session = await fetch('/api/auth/session', { credentials: 'include', headers: { accept: 'application/json' } });
+    if (!session.ok) return undefined;
+    token = (await session.json() as { accessToken?: unknown } | null)?.accessToken;
+  } catch { return undefined; }
+  if (typeof token !== 'string' || !token) return undefined;
+  const uncertain: DeleteResult = { ok: false, uncertain: true, error: 'ChatGPT has not confirmed the chat was removed. Check it on the site before retrying.' };
+  try {
+    const response = await fetch(`/backend-api/conversation/${encodeURIComponent(id)}`, {
+      method: 'PATCH', credentials: 'include',
+      headers: { accept: 'application/json', 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ is_visible: false }),
+    });
+    // A 4xx is a definite refusal. A server error or lost response is not: the
+    // request may still have been applied, so it must not be repeated.
+    if (response.status >= 400 && response.status < 500) return undefined;
+    if (!response.ok) return uncertain;
+    return (await response.json() as { success?: unknown } | null)?.success === true ? { ok: true } : uncertain;
+  } catch { return uncertain; }
+}
 // Ignore stale menus, hidden templates, and LockGPT's own delete controls.
 // The cleanup curtain intentionally hides the application with visibility, so
 // visibility is not a suitable test here. Display/hidden still detect closed UI.
@@ -77,11 +104,11 @@ const deleteLabel = (element: HTMLElement) => /^delete(?: (?:chat|conversation))
 const menuItem = (scope: ParentNode) => candidates(scope, '[role="menuitem"], button, [role="button"]').find(deleteLabel);
 const menuWithDelete = () => candidates(document, '[role="menu"], [data-radix-menu-content], [data-radix-popper-content-wrapper]').find(menu => Boolean(menuItem(menu)));
 const dialogWithDelete = () => candidates(document, '[role="dialog"], [role="alertdialog"], [data-radix-alert-dialog-content], [data-radix-dialog-content]').find(dialog => /delete/i.test(dialog.textContent ?? '') && Boolean(candidates(dialog, 'button').find(deleteLabel)));
+// Row menus can mount only on hover. React derives its enter events from the
+// bubbling over events, so dispatching mouseenter directly has no effect.
 function hover(element: HTMLElement) {
-  for (let node: HTMLElement | null = element; node && node !== document.body; node = node.parentElement) {
-    node.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
-    node.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false, pointerType: 'mouse', isPrimary: true }));
-  }
+  element.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', isPrimary: true }));
+  element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
 }
 
 export async function deleteChat(id: string, timeout = 15_000): Promise<DeleteResult> {
@@ -104,8 +131,15 @@ export async function deleteChat(id: string, timeout = 15_000): Promise<DeleteRe
   try {
     assertTarget();
     if (provider === 'claude') return deleteClaudeConversation(id);
+    const direct = await deleteChatGptConversation(id);
+    if (direct) return direct;
+    assertTarget();
     if (candidates(document, '[role="menu"], [role="dialog"], [role="alertdialog"], [data-radix-menu-content], [data-radix-alert-dialog-content]').length) throw new Error('Close the open menu or dialog before deleting this chat.');
-    const trigger = await wait(() => findTrigger(id, false), `${name}'s selected chat menu could not be found. No chat was deleted.`);
+    const trigger = await wait(() => {
+      const trigger = findTrigger(id, false);
+      if (!trigger) exactChatLinks(id).forEach(hover);
+      return trigger;
+    }, `${name}'s selected chat menu could not be found. No chat was deleted.`);
     // Radix-style menus open on pointerdown, not on a synthetic click alone.
     trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', isPrimary: true }));
     trigger.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', isPrimary: true }));

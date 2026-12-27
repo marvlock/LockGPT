@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://chatgpt.com/c/guest"}
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteChat, deleteClaudeConversation } from '../../src/content/delete-chat';
+import { deleteChat, deleteChatGptConversation, deleteClaudeConversation } from '../../src/content/delete-chat';
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('PointerEvent', MouseEvent);
+  // Without a usable session, ChatGPT deletion falls back to the page's menu.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
   history.replaceState({}, '', '/c/guest');
   document.body.innerHTML = '';
 });
@@ -45,7 +47,52 @@ function fixture(options: { pointer?: boolean; delay?: number; success?: boolean
   return { owner, open, confirmClick };
 }
 
+const session = () => new Response(JSON.stringify({ accessToken: 'token' }), { status: 200 });
+describe('ChatGPT conversation endpoint', () => {
+  it('deletes exactly the selected chat without touching the page', async () => {
+    const { open } = fixture();
+    const request = vi.fn().mockResolvedValueOnce(session()).mockResolvedValueOnce(new Response('{"success":true}', { status: 200 }));
+    vi.stubGlobal('fetch', request);
+    expect(await deleteChat('guest')).toEqual({ ok: true });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenNthCalledWith(2, '/backend-api/conversation/guest', expect.objectContaining({
+      method: 'PATCH', body: '{"is_visible":false}', headers: expect.objectContaining({ authorization: 'Bearer token' }),
+    }));
+    expect(open).not.toHaveBeenCalled();
+  });
+  it('falls back to the menu when ChatGPT refuses the request', async () => {
+    const { confirmClick } = fixture();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(session()).mockResolvedValueOnce(new Response('', { status: 404 })));
+    const result = deleteChat('guest', 2_000); await vi.advanceTimersByTimeAsync(3_000);
+    expect(await result).toEqual({ ok: true });
+    expect(confirmClick).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ['a server error', async () => new Response('', { status: 500 })],
+    ['a lost response', async () => { throw new TypeError('Failed to fetch'); }],
+    ['an unconfirmed response', async () => new Response('{"success":false}', { status: 200 })],
+  ])('reports %s as uncertain and does not try again through the menu', async (_name, respond) => {
+    const { open } = fixture();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(session()).mockImplementationOnce(respond));
+    expect(await deleteChat('guest')).toMatchObject({ ok: false, uncertain: true });
+    expect(open).not.toHaveBeenCalled();
+  });
+  it('sends no delete request without an access token', async () => {
+    const request = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', request);
+    expect(await deleteChatGptConversation('guest')).toBeUndefined();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
 describe('conversation deletion UI', () => {
+  it('finds a row menu that only mounts on hover', async () => {
+    fixture({ row: true });
+    const trigger = document.querySelector('#trigger')!; const row = trigger.parentElement!;
+    trigger.remove();
+    row.addEventListener('mouseover', () => row.append(trigger));
+    const result = deleteChat('guest', 2_000); await vi.advanceTimersByTimeAsync(3_000);
+    expect(await result).toEqual({ ok: true });
+  });
   it('uses Claude’s conversation endpoint for the exact chat instead of its title menu', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify([{ uuid: 'personal-org' }, { uuid: 'other-org' }]), { status: 200 }))
