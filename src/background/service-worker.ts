@@ -10,6 +10,12 @@ const queued = <T>(fn: () => Promise<T>) => { const next = serial.then(fn, fn); 
 const protectedTabs = () => chrome.tabs.query({ url: ['https://chatgpt.com/*', 'https://claude.ai/*'] });
 async function notifyTabs(state: LockState) { for (const tab of await protectedTabs()) if (tab.id) chrome.tabs.sendMessage(tab.id, { type: 'STATE_CHANGED', state }).catch(() => undefined); }
 async function changeState(next: Omit<LockState, 'revision'>) { const current = await getState(); const state = { ...next, revision: current.revision + 1 }; await saveState(state); await notifyTabs(state); return state; }
+// The review stays open until every chat from the session was kept or deleted.
+async function finishReview(): Promise<LockState> {
+  const state = await getState();
+  const open = (await getChats()).some(chat => chat.sessionId === state.lastGuestSessionId && chat.cleanupStatus !== 'kept' && chat.cleanupStatus !== 'deleted');
+  return open ? state : changeState({ phase: 'UNLOCKED' });
+}
 async function lock(): Promise<Response> {
   const pin = await getPin(); if (!pin) return { ok: false, error: 'Create a PIN first.' };
   const session = crypto.randomUUID();
@@ -42,12 +48,12 @@ chrome.runtime.onMessage.addListener((request: Request, sender, sendResponse: (r
   }
   queued(async (): Promise<Response> => {
     if (request.type === 'GET_ACTIVE_PROVIDER') { const tab = (await chrome.tabs.query({ active: true, currentWindow: true }))[0]; return { ok: true, provider: tab?.url ? providerForUrl(tab.url) : undefined }; }
-    if (request.type === 'KEEP_GUEST_CHATS') { const state = await getState(); const chats = await getChats(); for (const chat of chats) if (chat.sessionId === state.lastGuestSessionId && request.ids.includes(chat.id)) chat.cleanupStatus = 'kept'; await saveChats(chats); return { ok: true, chats: chats.filter(c => c.sessionId === state.lastGuestSessionId), state: await changeState({ phase: 'UNLOCKED' }) }; }
+    if (request.type === 'KEEP_GUEST_CHATS') { const state = await getState(); if (state.phase !== 'UNLOCKED') return { ok: false, error: 'Unlock LockGPT first.', state }; const chats = await getChats(); for (const chat of chats) if (chat.sessionId === state.lastGuestSessionId && request.ids.includes(chat.id)) chat.cleanupStatus = 'kept'; await saveChats(chats); return { ok: true, chats: chats.filter(c => c.sessionId === state.lastGuestSessionId), state: await finishReview() }; }
     if (request.type === 'DELETE_GUEST_CHATS') {
       const provider = sender.tab?.url ? providerForUrl(sender.tab.url) : undefined;
       if (sender.tab && (!provider || sender.frameId !== 0)) return { ok: false, error: 'Unsupported cleanup request.' };
       const result = await deleteChats(request.ids, provider);
-      if (result.ok && result.state?.phase === 'UNLOCKED') result.state = await changeState({ phase: 'UNLOCKED' });
+      if (result.ok && result.state?.phase === 'UNLOCKED') result.state = await finishReview();
       return result;
     }
     if (request.type === 'SET_PIN') { if (!/^\d{6,}$/.test(request.pin)) return { ok: false, error: 'Use at least six digits.' }; await chrome.storage.local.set({ [keys.pin]: await createPin(request.pin) }); return { ok: true, state: await changeState({ phase: 'UNLOCKED' }) }; }

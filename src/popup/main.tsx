@@ -11,7 +11,7 @@ function App() {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [state, setState] = useState<LockState>(); const [provider, setProvider] = useState<Provider>(); const [pin, setPin] = useState(''); const [confirm, setConfirm] = useState(''); const [error, setError] = useState(''); const [chats, setChats] = useState<ReviewChat[]>([]); const [selected, setSelected] = useState<string[]>([]);
   const refresh = () => request({ type: 'GET_STATE' }).then(result => result.ok && setState(result.state));
-  const loadChats = () => request({ type: 'GET_GUEST_CHATS' }).then(result => { if (result.ok) { const next = ((result.chats ?? []) as ReviewChat[]).filter(chat => chat.cleanupStatus !== 'deleted'); setChats(next); setSelected(next.map(chat => chat.id)); } });
+  const loadChats = () => request({ type: 'GET_GUEST_CHATS' }).then(result => { if (result.ok) { const next = ((result.chats ?? []) as ReviewChat[]).filter(chat => chat.cleanupStatus !== 'deleted' && chat.cleanupStatus !== 'kept'); setChats(next); setSelected(next.map(chat => chat.id)); } });
   useEffect(() => { refresh(); request({ type: 'GET_ACTIVE_PROVIDER' }).then(result => result.ok && setProvider(result.provider)); }, []);
   async function submit(action: 'SET_PIN' | 'UNLOCK') { setError(''); if (action === 'SET_PIN' && pin !== confirm) return setError('PINs do not match.'); const result = await request({ type: action, pin }); if (!result.ok) return setError(result.error); setPin(''); setConfirm(''); setState(result.state); if (action === 'UNLOCK') loadChats(); }
   async function lock() { const result = await request({ type: 'LOCK' }); if (!result.ok) setError(result.error); else setState(result.state); }

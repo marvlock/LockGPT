@@ -18,7 +18,7 @@ beforeEach(() => {
     webNavigation: { onHistoryStateUpdated: { addListener: vi.fn() } },
     storage: { local: {
       get: vi.fn(async (key: string) => ({ [key]: structuredClone(key === 'lockState' ? state : chats) })),
-      set: vi.fn(async (value) => { if (value.guestChats) chats = structuredClone(value.guestChats); }),
+      set: vi.fn(async (value) => { if (value.lockState) state = structuredClone(value.lockState); if (value.guestChats) chats = structuredClone(value.guestChats); }),
     } },
     tabs: { create: vi.fn(async () => ({ id: nextTab++ })), get: vi.fn(async () => ({ status: 'complete' })), sendMessage: send, remove },
   });
@@ -84,5 +84,31 @@ describe('cleanup controller', () => {
     chrome.tabs.query = vi.fn().mockResolvedValue([]);
     await vi.advanceTimersByTimeAsync(0);
     expect(deleted).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
+  });
+  it.each(['KEEP_GUEST_CHATS', 'DELETE_GUEST_CHATS'])('keeps the review open after a partial %s until every chat is handled', async type => {
+    vi.resetModules();
+    chrome.tabs.query = vi.fn().mockResolvedValue([]);
+    await import('../../src/background/service-worker');
+    const listener = vi.mocked(chrome.runtime.onMessage.addListener).mock.calls[0][0];
+    const request = async (message: object) => {
+      const respond = vi.fn();
+      listener(message, {} as chrome.runtime.MessageSender, respond);
+      await vi.advanceTimersByTimeAsync(0);
+      return respond.mock.calls[0][0];
+    };
+    expect(await request({ type, ids: ['one'] })).toMatchObject({ ok: true, state: { lastGuestSessionId: 'session' } });
+    expect(chats[1].cleanupStatus).toBe('unreviewed');
+    expect((await request({ type, ids: ['two'] })).state.lastGuestSessionId).toBeUndefined();
+  });
+  it('does not let a keep request end a locked session', async () => {
+    vi.resetModules();
+    state = { phase: 'LOCKED', revision: 4, guestSessionId: 'session' };
+    await import('../../src/background/service-worker');
+    const listener = vi.mocked(chrome.runtime.onMessage.addListener).mock.calls[0][0];
+    const respond = vi.fn();
+    listener({ type: 'KEEP_GUEST_CHATS', ids: ['one'] }, {} as chrome.runtime.MessageSender, respond);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(respond.mock.calls[0][0].ok).toBe(false);
+    expect(state.phase).toBe('LOCKED');
   });
 });
