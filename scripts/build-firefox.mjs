@@ -14,6 +14,4 @@ if (!worker) throw new Error('The Chrome build did not produce a background work
 
 // Firefox MV3 uses an event page rather than Chrome's extension service worker.
 manifest.background = { scripts: [worker], type: 'module' };
-manifest.browser_specific_settings ??= {};
-manifest.browser_specific_settings.gecko_android = { strict_min_version: '142.0' };
 await writeFile(manifestUrl, `${JSON.stringify(manifest, null, 2)}\n`);
