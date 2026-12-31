@@ -65,3 +65,7 @@ Use a separate browser profile or account when you need a stronger boundary.
 ## Troubleshooting
 
 After updating the extension, reload it from the browser’s extensions page and refresh the chat tab. ChatGPT and Claude change their interfaces regularly, so a provider-side change may need a LockGPT update.
+
+## License
+
+[MIT](./LICENSE)
